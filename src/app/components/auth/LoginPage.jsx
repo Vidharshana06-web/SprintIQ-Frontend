@@ -4,6 +4,7 @@ import { FaGithub } from "react-icons/fa";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import "./SignupPage.css"; // reuse the same CSS
+const API_BASE = import.meta.env.VITE_API_BASE;
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -19,10 +20,14 @@ export default function LoginPage() {
 
     try {
       // Call your backend login route
-      const res = await axios.post("http://localhost:5000/api/auth/login", {
-        email,
-        password,
-      });
+    const res = await axios.post(
+  `${API_BASE}/api/auth/login`,
+  {
+    email,
+    password,
+  }
+);
+
 
       if (res.data.success) {
         // Save token in localStorage

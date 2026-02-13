@@ -3,6 +3,7 @@ import { FaGithub } from "react-icons/fa";
 import axios from "axios";
 import "./SignupPage.css";
 import { useNavigate } from "react-router-dom";
+const API_BASE = import.meta.env.VITE_API_BASE;
 
 export default function SignupPage() {
   const [name, setName] = useState("");
@@ -27,13 +28,16 @@ export default function SignupPage() {
 
     try {
       setLoading(true);
-      const res = await axios.post("http://localhost:5000/api/auth/register", {
-        name,
-        email,
-        organization,
-        password,
-        confirmPassword,
-      });
+      const res = await axios.post(
+  `${API_BASE}/api/auth/register`,
+  {
+    name,
+    email,
+    organization,
+    password,
+    confirmPassword,
+  }
+);
 
       if (res.data.success) {
         setSuccessMsg("✅ Account created successfully!");
