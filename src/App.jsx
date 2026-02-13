@@ -1,5 +1,4 @@
 
-
 import { Routes, Route, Navigate } from "react-router-dom";
 
 import SignupPage from "./app/components/auth/SignupPage";
