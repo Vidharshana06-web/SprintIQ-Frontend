@@ -15,6 +15,7 @@ import "./ManageTeam.css";
 
 // NOTE: later you will fetch this from backend using teamId
 
+const API_BASE = import.meta.env.VITE_API_BASE;
 
 
 export default function ManageTeam() {
@@ -74,9 +75,10 @@ const fetchCommitsForMember = async (repoFullName, username) => {
   try {
     if (!repoFullName || !username) return 0;
 
-    const res = await axios.get("http://localhost:5000/api/github/repo-commits", {
-      params: { repoFullName, username },
-    });
+   const res = await axios.get(`${API_BASE}/api/github/repo-commits`, {
+  params: { repoFullName, username },
+});
+
 
     return res.data.commitsThisWeek || 0;
   } catch {
@@ -113,10 +115,11 @@ const fetchCommitsForMember = async (repoFullName, username) => {
 
       console.log("teamId param =", teamId);
 console.log("token exists =", !!localStorage.getItem("token"));
-      const res = await axios.get(
-        `http://localhost:5000/api/teams/${teamId}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+     const res = await axios.get(
+  `${API_BASE}/api/teams/${teamId}`,
+  { headers: { Authorization: `Bearer ${token}` } }
+);
+
 
      if (res.data.success) {
   setTeam(res.data.team);
@@ -136,7 +139,7 @@ console.log("token exists =", !!localStorage.getItem("token"));
       console.log("ERR status:", e.response?.status);
 console.log("ERR data:", e.response?.data);
 console.log("ERR message:", e.message);
-console.log("Calling URL:", `http://localhost:5000/api/teams/${teamId}`);
+console.log("Calling URL:", `${API_BASE}/api/teams/${teamId}`);
       setErr(e.response?.data?.message || "Failed to load team");
     } finally {
       setLoading(false);
@@ -196,7 +199,7 @@ const deleteMember = async (memberId) => {
     const token = localStorage.getItem("token");
 
     const res = await axios.delete(
-      `http://localhost:5000/api/teams/${teamId}/members/${memberId}`,
+      `${API_BASE}/api/teams/${teamId}/members/${memberId}`,
       { headers: { Authorization: `Bearer ${token}` } }
     );
 
@@ -239,15 +242,14 @@ const createOrUpdateMember = async () => {
     if (editingMember) {
       // ✅ EDIT MEMBER (Mongo member id is _id)
       res = await axios.put(
-        `http://localhost:5000/api/teams/${teamId}/members/${editingMember._id}`,
+        `${API_BASE}/api/teams/${teamId}/members/${editingMember._id}`,
         payload,
         { headers: { Authorization: `Bearer ${token}` } }
       );
     } else {
       // ✅ ADD MEMBER
-      res = await axios.post(
-        `http://localhost:5000/api/teams/${teamId}/members`,
-        payload,
+      res = await axios.post(`${API_BASE}/api/teams/${teamId}/members`,
+         payload,
         { headers: { Authorization: `Bearer ${token}` } }
       );
     }

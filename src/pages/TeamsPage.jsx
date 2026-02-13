@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { FaArrowLeft, FaUsers, FaPlus, FaTimes, FaTrash } from "react-icons/fa";
 import "./TeamsPage.css";
 import axios from "axios";
+const API_BASE = import.meta.env.VITE_API_BASE;
 
 export default function TeamsPage() {
   const navigate = useNavigate();
@@ -19,7 +20,7 @@ export default function TeamsPage() {
     const loadTeams = async () => {
       try {
         const token = localStorage.getItem("token");
-        const res = await axios.get("http://localhost:5000/api/teams", {
+        const res = await axios.get(`${API_BASE}/api/teams`, {
           headers: { Authorization: `Bearer ${token}` },
         });
 
@@ -50,7 +51,7 @@ export default function TeamsPage() {
 
       const token = localStorage.getItem("token");
 
-      await axios.delete(`http://localhost:5000/api/teams/${teamId}`, {
+      await axios.delete(`${API_BASE}/api/teams/${teamId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
 
@@ -130,7 +131,7 @@ const createTeam = async () => {
     const token = localStorage.getItem("token");
 
     // ✅ 1) verify repo exists / accessible
-    await axios.get("http://localhost:5000/api/github/verify-repo", {
+    await axios.get(`${API_BASE}/api/github/verify-repo`, {
       params: { repoFullName: repo },
       // headers not required unless your backend protects github routes
       // headers: { Authorization: `Bearer ${token}` },
@@ -138,7 +139,7 @@ const createTeam = async () => {
 
     // ✅ 2) create team only if repo verified
     const res = await axios.post(
-      "http://localhost:5000/api/teams",
+      `${API_BASE}/api/teams`,
       {
         name: teamName.trim(),
         description: teamDesc.trim(),
