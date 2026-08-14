@@ -10,13 +10,27 @@ import {
   FaCrown,
   FaPlus,
   FaEdit,
+  FaClock,
 } from "react-icons/fa";
 import "./ManageTeam.css";
 
-// NOTE: later you will fetch this from backend using teamId
-
 const API_BASE = import.meta.env.VITE_API_BASE;
 
+// Helper: relative time ago
+const formatTimeAgo = (date) => {
+  if (!date) return "";
+  const d = typeof date === "string" ? new Date(date) : date;
+  const diffMs = Date.now() - d.getTime();
+  const diffSec = Math.floor(diffMs / 1000);
+  if (diffSec < 5) return "just now";
+  if (diffSec < 60) return `${diffSec} seconds ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} minute${diffMin === 1 ? "" : "s"} ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr} hour${diffHr === 1 ? "" : "s"} ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay} day${diffDay === 1 ? "" : "s"} ago`;
+};
 
 export default function ManageTeam() {
   const navigate = useNavigate();
@@ -30,6 +44,7 @@ export default function ManageTeam() {
 
   // UI state
   const [showAdd, setShowAdd] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
 
   // form state
   const [email, setEmail] = useState("");
@@ -71,36 +86,33 @@ const [taskDueDate, setTaskDueDate] = useState(""); // yyyy-mm-dd
     setShowAdd(true);
   };
 
-const fetchCommitsForMember = async (repoFullName, username) => {
-  try {
-    if (!repoFullName || !username) return 0;
-
-   const res = await axios.get(`${API_BASE}/api/github/repo-commits`, {
-  params: { repoFullName, username },
-});
-
-
-    return res.data.commitsThisWeek || 0;
-  } catch {
-    return 0;
-  }
-};
-
- const refreshCommits = async () => {
+// refreshCommits: calls backend refresh-analytics to re-sync from GitHub
+const refreshCommits = async () => {
   try {
     setRefreshing(true);
     setErr("");
+    const token = localStorage.getItem("token");
 
-    const updated = await Promise.all(
-      (members || []).map(async (m) => {
-        const commits = await fetchCommitsForMember(team?.repoFullName, m.githubUsername);
-        return { ...m, commitsThisWeek: commits };
-      })
+    const res = await axios.post(
+      `${API_BASE}/api/teams/${teamId}/refresh-analytics`,
+      {},
+      { headers: { Authorization: `Bearer ${token}` } }
     );
 
-    setMembers(updated);
+    if (res.data.success) {
+      setTeam(res.data.team || team);
+      // Re-map members to include updated commits7d from DB
+      const updatedMembers = (res.data.members || res.data.team?.members || []).map((m) => ({
+        ...m,
+        commitsThisWeek: m.commits7d ?? m.commitsThisWeek ?? 0,
+      }));
+      setMembers(updatedMembers);
+      setLastUpdated(new Date().toISOString());
+    } else {
+      setErr(res.data.message || "Refresh failed");
+    }
   } catch (e) {
-    setErr("Failed to refresh commits");
+    setErr(e.response?.data?.message || "Failed to refresh commits");
   } finally {
     setRefreshing(false);
   }
@@ -108,46 +120,40 @@ const fetchCommitsForMember = async (repoFullName, username) => {
 
 
   useEffect(() => {
-  const loadTeam = async () => {
+  const loadTeam = async (isBackground = false) => {
     try {
-      setLoading(true);
+      if (!isBackground) setLoading(true);
       const token = localStorage.getItem("token");
 
-      console.log("teamId param =", teamId);
-console.log("token exists =", !!localStorage.getItem("token"));
-     const res = await axios.get(
-  `${API_BASE}/api/teams/${teamId}`,
-  { headers: { Authorization: `Bearer ${token}` } }
-);
+      const res = await axios.get(
+        `${API_BASE}/api/teams/${teamId}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
 
-
-     if (res.data.success) {
-  setTeam(res.data.team);
-
-  const updatedMembers = await Promise.all(
-    (res.data.team.members || []).map(async (m) => {
-      const commits = await fetchCommitsForMember(m.githubUsername);
-      return { ...m, commitsThisWeek: commits };
-    })
-  );
-
-  setMembers(updatedMembers);
-} else {
-  setErr(res.data.message || "Team not found");
-}
+      if (res.data.success) {
+        setTeam(res.data.team);
+        // Read commits7d from DB cache (populated by sync engine)
+        const mappedMembers = (res.data.team.members || []).map((m) => ({
+          ...m,
+          commitsThisWeek: m.commits7d ?? m.commitsThisWeek ?? 0,
+        }));
+        setMembers(mappedMembers);
+        setLastUpdated(res.data.team.updatedAt || new Date().toISOString());
+      } else {
+        setErr(res.data.message || "Team not found");
+      }
     } catch (e) {
-      console.log("ERR status:", e.response?.status);
-console.log("ERR data:", e.response?.data);
-console.log("ERR message:", e.message);
-console.log("Calling URL:", `${API_BASE}/api/teams/${teamId}`);
       setErr(e.response?.data?.message || "Failed to load team");
     } finally {
-      setLoading(false);
+      if (!isBackground) setLoading(false);
     }
   };
 
-  loadTeam();
+  loadTeam(false);
+  const pollInterval = setInterval(() => loadTeam(true), 30000);
+  return () => clearInterval(pollInterval);
 }, [teamId]);
+
   const openEdit = (member) => {
     setErr("");
     setEmail(member.email || "");
@@ -169,6 +175,33 @@ console.log("Calling URL:", `${API_BASE}/api/teams/${teamId}`);
     setEditingMember(null);
   };
 
+const parseDateSafely = (dateStr) => {
+  if (!dateStr) return null;
+  const d = new Date(dateStr);
+  if (!isNaN(d.getTime())) {
+    return d.toISOString();
+  }
+  const parts = dateStr.split(/[-/]/);
+  if (parts.length === 3) {
+    if (parts[2].length === 4) {
+      const d1 = parseInt(parts[0], 10);
+      const d2 = parseInt(parts[1], 10);
+      const year = parseInt(parts[2], 10);
+      const month = d2 > 12 ? d1 - 1 : d2 - 1;
+      const day = d2 > 12 ? d2 : d1;
+      const fd = new Date(year, month, day);
+      if (!isNaN(fd.getTime())) return fd.toISOString();
+    } else if (parts[0].length === 4) {
+      const year = parseInt(parts[0], 10);
+      const month = parseInt(parts[1], 10) - 1;
+      const day = parseInt(parts[2], 10);
+      const fd = new Date(year, month, day);
+      if (!isNaN(fd.getTime())) return fd.toISOString();
+    }
+  }
+  return null;
+};
+
 const addTaskChip = () => {
   const title = taskTitle.trim();
   if (!title) return;
@@ -180,7 +213,7 @@ const addTaskChip = () => {
     ...prev,
     {
       title,
-      dueDate: taskDueDate ? new Date(taskDueDate).toISOString() : null,
+      dueDate: parseDateSafely(taskDueDate),
       status: "PENDING",
     },
   ]);
@@ -222,19 +255,31 @@ const createOrUpdateMember = async () => {
       return;
     }
     if (!githubUsername.trim()) {
-  setErr("GitHub Username is required");
-  return;
-}
+      setErr("GitHub Username is required");
+      return;
+    }
 
     const token = localStorage.getItem("token");
+
+    // Automatically append any typed task that hasn't been added with the + button yet
+    let finalTasks = [...tasks];
+    const currentTitle = taskTitle.trim();
+    if (currentTitle) {
+      if (!finalTasks.some((t) => (t.title || "").toLowerCase() === currentTitle.toLowerCase())) {
+        finalTasks.push({
+          title: currentTitle,
+          dueDate: parseDateSafely(taskDueDate),
+          status: "PENDING",
+        });
+      }
+    }
 
     // payload that backend expects
     const payload = {
       email: email.trim(),
       role,
-      tasks,
+      tasks: finalTasks,
       githubUsername: githubUsername.trim(),
-     
     };
 
     let res;
@@ -256,6 +301,11 @@ const createOrUpdateMember = async () => {
 
 
     if (res.data.success) {
+      alert(editingMember ? "Member updated successfully! ✅" : "Member added successfully! ✅");
+      // Clean up local task inputs
+      setTaskTitle("");
+      setTaskDueDate("");
+      
       // ✅ always trust backend latest data
       setTeam(res.data.team);
       setMembers(res.data.team.members || []);
@@ -297,6 +347,12 @@ if (!team) {
   <div className="mg-title-center">
     <h1>{team.name}</h1>
     <div className="mg-sub">{team.description}</div>
+    {lastUpdated && (
+      <div className="mg-last-updated" style={{ fontSize: 12, opacity: 0.65, marginTop: 4 }}>
+        <FaClock style={{ marginRight: 4 }} />
+        Synced {formatTimeAgo(lastUpdated)}
+      </div>
+    )}
   </div>
 
   <div className="mg-actions">

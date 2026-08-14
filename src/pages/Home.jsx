@@ -17,6 +17,44 @@ import "./Home.css";
 const API_BASE = import.meta.env.VITE_API_BASE;
 
 
+export const formatTimeAgo = (dateInput) => {
+  if (!dateInput) return "N/A";
+  const date = new Date(dateInput);
+  const now = new Date();
+  const diffMs = now - date;
+  
+  if (isNaN(diffMs)) return "N/A";
+  
+  const diffSecs = Math.floor(diffMs / 1000);
+  const diffMins = Math.floor(diffSecs / 60);
+  const diffHours = Math.floor(diffMins / 60);
+  const diffDays = Math.floor(diffHours / 24);
+
+  if (diffSecs < 60) {
+    return "just now";
+  }
+  if (diffMins < 60) {
+    return `${diffMins} ${diffMins === 1 ? "minute" : "minutes"} ago`;
+  }
+  if (diffHours < 24) {
+    return `${diffHours} ${diffHours === 1 ? "hour" : "hours"} ago`;
+  }
+  if (diffDays === 1) {
+    return "Yesterday";
+  }
+  if (diffDays < 7) {
+    return `${diffDays} ${diffDays === 1 ? "day" : "days"} ago`;
+  }
+  return date.toLocaleString("en-US", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+};
+
 export default function Home() {
   const navigate = useNavigate();
 
@@ -47,51 +85,10 @@ const [contributorsLoading, setContributorsLoading] = useState(false);
   // Data State
  const [repos, setRepos] = useState([]);
  const [commits, setCommits] = useState([]);
-const [commitsLoading, setCommitsLoading] = useState(false);
-const [refreshing, setRefreshing] = useState(false);
-const [alerts, setAlerts] = useState([]);
-const [alertsLoading, setAlertsLoading] = useState(false);
-
-
-  // const alerts = useMemo(() => {
-  //   // Simple auto-alerts based on repos
-  //   const riskRepos = repos.filter((r) => r.status === "RISK");
-  //   const list = [];
-
-  //   if (riskRepos.length > 0) {
-  //     list.push({
-  //       id: "a1",
-  //       type: "warning",
-  //       title: "Low Activity Detected",
-  //       desc: `${riskRepos[0].owner}/${riskRepos[0].repo} has no commits recently`,
-  //       severity: "medium",
-  //       time: "1 hour ago",
-  //     });
-  //   }
-
-  //   list.push({
-  //     id: "a2",
-  //     type: "danger",
-  //     title: "Deadline Approaching",
-  //     desc: `Task "API Integration" is due in 2 days with 0% completion`,
-  //     severity: "high",
-  //     time: "3 hours ago",
-  //   });
-
-  //   list.push({
-  //     id: "a3",
-  //     type: "warning",
-  //     title: "Workload Imbalance",
-  //     desc: "Sarah Chen has 8 tasks assigned, while 2 team members have 1 task each",
-  //     severity: "medium",
-  //     time: "5 hours ago",
-  //   });
-
-  //   return list.slice(0, 3);
-  // }, [repos]);
-
-  // Protect route
-
+ const [commitsLoading, setCommitsLoading] = useState(false);
+ const [refreshing, setRefreshing] = useState(false);
+ const [alerts, setAlerts] = useState([]);
+ const [alertsLoading, setAlertsLoading] = useState(false);
 
 
   useEffect(() => {
@@ -101,60 +98,52 @@ const [alertsLoading, setAlertsLoading] = useState(false);
 
 
 // Load repositories from backend
-useEffect(() => {
-  const loadRepos = async () => {
-    try {
-      const token = localStorage.getItem("token");
+const loadRepos = async () => {
+  try {
+    const token = localStorage.getItem("token");
+    if (!token) return;
 
-      const res = await axios.get(`${API_BASE}/api/repos`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+    const res = await axios.get(`${API_BASE}/api/repos`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
 
-      if (res.data.success) {
-        setRepos(res.data.repos);
-      }
-    } catch (e) {
-      console.log("Failed to load repos", e);
+    if (res.data.success) {
+      setRepos(res.data.repos);
     }
-  };
+  } catch (e) {
+    console.log("Failed to load repos", e);
+  }
+};
 
-  loadRepos();
-}, []);
+const loadCommits = async () => {
+  try {
+    setCommitsLoading(true);
+    const token = localStorage.getItem("token");
+    if (!token) return;
 
+    const res = await axios.get(`${API_BASE}/api/repos/recent-commits`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
 
-
-useEffect(() => {
-  const loadCommits = async () => {
-    try {
-      setCommitsLoading(true);
-      const token = localStorage.getItem("token");
-
-      const res = await axios.get(`${API_BASE}/api/repos/recent-commits`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (res.data.success) setCommits(res.data.commits || []);
-    } catch (e) {
-      console.log("Failed to load commits", e);
-    } finally {
-      setCommitsLoading(false);
-    }
-  };
-
-  loadCommits();
-}, []);
-
-
-
-
-
+    if (res.data.success) setCommits(res.data.commits || []);
+  } catch (e) {
+    console.log("Failed to load commits", e);
+  } finally {
+    setCommitsLoading(false);
+  }
+};
 
 const loadContributors = async () => {
   try {
     setContributorsLoading(true);
     const token = localStorage.getItem("token");
+    if (!token) return;
 
-    const res = await axios.get(`${API_BASE}/api/dashboard/top-contributors`, {
+    const url = selectedTeamId
+      ? `${API_BASE}/api/dashboard/top-contributors?teamId=${selectedTeamId}`
+      : `${API_BASE}/api/dashboard/top-contributors`;
+
+    const res = await axios.get(url, {
       headers: { Authorization: `Bearer ${token}` },
     });
 
@@ -171,57 +160,20 @@ const loadContributors = async () => {
   }
 };
 
-useEffect(() => {
-  loadContributors();
-
-  // optional auto refresh every 1 min (same as alerts)
-  const interval = setInterval(loadContributors, 60000);
-  return () => clearInterval(interval);
-}, []);
-
-
-
-
-useEffect(() => {
-  const loadTopContributors = async () => {
-    try {
-      setContributorsLoading(true);
-      const token = localStorage.getItem("token");
-
-      const url =
-        selectedTeamId
-          ? `${API_BASE}/api/dashboard/top-contributors?teamId=${selectedTeamId}`
-          : `${API_BASE}/api/dashboard/top-contributors`;
-
-      const res = await axios.get(url, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (res.data.success) setContributors(res.data.contributors || []);
-      else setContributors([]);
-    } catch (e) {
-      console.log("Failed to load contributors", e);
-      setContributors([]);
-    } finally {
-      setContributorsLoading(false);
-    }
-  };
-
-  loadTopContributors();
-}, [selectedTeamId]);
-
-
 const loadAlerts = async () => {
   try {
     setAlertsLoading(true);
     const token = localStorage.getItem("token");
+    if (!token) return;
 
     const res = await axios.get(`${API_BASE}/api/alerts`, {
       headers: { Authorization: `Bearer ${token}` },
     });
 
     if (res.data.success) {
-      setAlerts(res.data.alerts || []);
+      const allAlerts = res.data.alerts || [];
+      const filtered = allAlerts.filter(a => a.type === "INACTIVITY");
+      setAlerts(filtered);
     } else {
       setAlerts([]);
     }
@@ -233,53 +185,52 @@ const loadAlerts = async () => {
   }
 };
 
+const loadStats = async () => {
+  try {
+    const token = localStorage.getItem("token");
+    if (!token) return;
 
+    const res = await axios.get(`${API_BASE}/api/dashboard/stats`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
 
-
-
-useEffect(() => {
-  const loadStats = async () => {
-    try {
-      const token = localStorage.getItem("token");
-
-      const res = await axios.get(`${API_BASE}/api/dashboard/stats`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (res.data.success) {
-        setStats(res.data.stats);
-      }
-    } catch (err) {
-      console.log("Failed to load stats", err);
+    if (res.data.success) {
+      setStats(res.data.stats);
     }
+  } catch (err) {
+    console.log("Failed to load stats", err);
+  }
+};
+
+const loadTeams = async () => {
+  try {
+    const token = localStorage.getItem("token");
+    if (!token) return;
+    const res = await axios.get(`${API_BASE}/api/teams`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.data.success) setTeams(res.data.teams || []);
+  } catch (e) {
+    console.log("Failed to load teams", e);
+  }
+};
+
+// Central Polling Interval for Dashboard (every 30 seconds)
+useEffect(() => {
+  const loadAll = () => {
+    loadRepos();
+    loadCommits();
+    loadContributors();
+    loadAlerts();
+    loadStats();
+    loadTeams();
   };
 
-  loadStats();
-}, []);
+  loadAll();
 
-useEffect(() => {
-  const loadTeams = async () => {
-    try {
-      const token = localStorage.getItem("token");
-      const res = await axios.get(`${API_BASE}/api/teams`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.data.success) setTeams(res.data.teams || []);
-    } catch (e) {
-      console.log("Failed to load teams", e);
-    }
-  };
-
-  loadTeams();
-}, []);
-
-
-useEffect(() => {
-  loadAlerts();
-  const interval = setInterval(()=>{loadAlerts();
-  },15000); // every 1 min
+  const interval = setInterval(loadAll, 30000);
   return () => clearInterval(interval);
-}, []);
+}, [selectedTeamId]);
 
 
   const logout = () => {
@@ -317,6 +268,12 @@ useEffect(() => {
         setMsg("✅ Repository added successfully!");
         // Add to UI list instantly
         setRepos((prev) => [res.data.repository, ...prev]);
+        // Trigger full data synchronization
+        loadAlerts();
+        loadStats();
+        loadCommits();
+        loadContributors();
+        loadTeams();
         setTimeout(() => {
           setShowAddRepo(false);
         }, 700);
@@ -341,6 +298,12 @@ useEffect(() => {
     });
 
     setRepos(prev => prev.filter(r => r._id !== id));
+    // Immediately reload all related data so that the dashboard updates instantly
+    loadAlerts();
+    loadStats();
+    loadCommits();
+    loadContributors();
+    loadTeams();
   } catch (err) {
     console.log("Delete failed", err);
   }
@@ -358,6 +321,11 @@ const refreshRepo = async (id) => {
 
     if (res.data.success) {
       setRepos((prev) => prev.map((r) => (r._id === id ? res.data.repo : r)));
+      // Synchronize all dashboard data
+      loadAlerts();
+      loadStats();
+      loadCommits();
+      loadContributors();
     }
   } catch (e) {
     console.log("Refresh failed", e);
@@ -375,7 +343,11 @@ const refreshAll = async () => {
 
     if (res.data.success) {
       setRepos(res.data.repos);
-      await loadAlerts(); // ✅ IMPORTANT: update alerts right away
+      // Synchronize all dashboard data
+      await loadAlerts();
+      await loadStats();
+      await loadCommits();
+      await loadContributors();
     }
   } catch (e) {
     console.log("Refresh failed", e);
@@ -545,7 +517,7 @@ const getRepoSeverity = (inactiveHours) => {
         </div>
 
         <div className="alert-time">
-          {a.createdAt ? new Date(a.createdAt).toLocaleString() : ""}
+          {a.lastCommitTime ? formatTimeAgo(a.lastCommitTime) : a.createdAt ? formatTimeAgo(a.createdAt) : ""}
         </div>
       </div>
     );
@@ -606,7 +578,7 @@ const getRepoSeverity = (inactiveHours) => {
             <div className="repo-meta">
               <span className="meta-pill">
                 Last commit:{" "}
-                {r.inactiveHours == null ? "No commits" : `${r.inactiveHours}h ago`}
+                {r.lastCommitTime ? formatTimeAgo(r.lastCommitTime) : "No commits"}
               </span>
 
               {sev !== "ACTIVE" && (
@@ -671,7 +643,7 @@ const getRepoSeverity = (inactiveHours) => {
           <div className="commit-msg">{c.message || "No message"}</div>
 
           <div className="commit-time">
-            {c.date ? new Date(c.date).toLocaleString() : "N/A"}
+            {c.date ? formatTimeAgo(c.date) : "N/A"}
           </div>
         </div>
       </div>

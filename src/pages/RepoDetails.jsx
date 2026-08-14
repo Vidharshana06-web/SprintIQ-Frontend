@@ -4,9 +4,23 @@ import axios from "axios";
 import { FaArrowLeft } from "react-icons/fa";
 import "./RepoDetails.css";
 
-// const API_BASE = "http://localhost:5000";
 const API_BASE = import.meta.env.VITE_API_BASE;
 
+// Helper: relative time ago
+const formatTimeAgo = (date) => {
+  if (!date) return "N/A";
+  const d = typeof date === "string" ? new Date(date) : date;
+  const diffMs = Date.now() - d.getTime();
+  const diffSec = Math.floor(diffMs / 1000);
+  if (diffSec < 5) return "just now";
+  if (diffSec < 60) return `${diffSec} seconds ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} minute${diffMin === 1 ? "" : "s"} ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr} hour${diffHr === 1 ? "" : "s"} ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay} day${diffDay === 1 ? "" : "s"} ago`;
+};
 
 
 export default function RepoDetails() {
@@ -24,25 +38,29 @@ export default function RepoDetails() {
   }, [token, navigate]);
 
   useEffect(() => {
-    const loadRepo = async () => {
+    const loadRepo = async (isBackground = false) => {
       try {
-        setLoading(true);
-        setErr("");
+        if (!isBackground) {
+          setLoading(true);
+          setErr("");
+        }
 
         const res = await axios.get(`${API_BASE}/api/repos/${id}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
 
         if (res.data.success) setRepo(res.data.repo);
-        else setErr(res.data.message || "Failed to load repository");
+        else if (!isBackground) setErr(res.data.message || "Failed to load repository");
       } catch (e) {
-        setErr(e.response?.data?.message || "Network error");
+        if (!isBackground) setErr(e.response?.data?.message || "Network error");
       } finally {
-        setLoading(false);
+        if (!isBackground) setLoading(false);
       }
     };
 
-    loadRepo();
+    loadRepo(false);
+    const pollInterval = setInterval(() => loadRepo(true), 30000);
+    return () => clearInterval(pollInterval);
   }, [id, token]);
 
 
@@ -107,12 +125,12 @@ export default function RepoDetails() {
 
             <div className="rd-item">
               <span>Last Commit Time</span>
-              <b>{repo.lastCommitTime ? new Date(repo.lastCommitTime).toLocaleString() : "N/A"}</b>
+              <b>{formatTimeAgo(repo.lastCommitTime)}</b>
             </div>
 
             <div className="rd-item">
               <span>Last Checked</span>
-              <b>{repo.lastChecked ? new Date(repo.lastChecked).toLocaleString() : "N/A"}</b>
+              <b>{formatTimeAgo(repo.lastChecked)}</b>
             </div>
           </div>
         </div>
